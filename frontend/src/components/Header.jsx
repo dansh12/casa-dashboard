@@ -9,7 +9,7 @@ const STATE_COLOR = {
   error: 'var(--amber)',
 };
 
-export default function Header({ statuses, statusError, onRefresh }) {
+export default function Header({ statuses, statusError, onRefresh, theme, onToggleTheme }) {
   return (
     <header className="header">
       <div className="header__brand">
@@ -35,6 +35,13 @@ export default function Header({ statuses, statusError, onRefresh }) {
           title="Refresh service status"
         >
           ↻
+        </button>
+        <button
+          className="theme-toggle"
+          onClick={onToggleTheme}
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {theme === 'dark' ? '☀' : '☾'}
         </button>
       </div>
     </header>

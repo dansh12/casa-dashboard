@@ -4,10 +4,10 @@ import LogViewer from './LogViewer';
 import { runResetConnectors, createJobStream } from '../api';
 
 const STEP_DEFS = [
-  { label: 'Stop kafka-streams container' },
-  { label: 'Delete kafka-streams Kafka topics' },
-  { label: 'Redeploy kafka-streams container' },
-  { label: 'Wait for kafka-streams startup' },
+  { label: 'Stop kafka-connect container' },
+  { label: 'Delete docker-connect Kafka topics' },
+  { label: 'Redeploy kafka-connect container' },
+  { label: 'Wait for Kafka Connect to be ready' },
   { label: 'Restart DBZ service' },
   { label: 'Check connector status' },
 ];
@@ -85,9 +85,9 @@ export default function ResetConnectors() {
             <div className="reset-warning">
               <span className="reset-warning__icon">&#9888;</span>
               <div className="reset-warning__text">
-                <strong>Destructive operation.</strong> This will stop kafka-streams, delete all its
-                Kafka topics, redeploy the service, restart DBZ, and verify connector status. Confirm
-                before executing.
+                <strong>Destructive operation.</strong> This will stop kafka-connect, delete all
+                docker-connect Kafka topics, redeploy the service, restart DBZ, and verify connector
+                status. Confirm before executing.
               </div>
             </div>
 

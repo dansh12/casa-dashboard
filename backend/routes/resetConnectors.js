@@ -12,13 +12,11 @@ const TIMEOUT_MS = 10 * 60 * 1000;
 async function runResetConnectors(jobId) {
   const portainer = portainerLib.get();
 
-  const ksEndpointId = process.env.KAFKA_STREAMS_PORTAINER_DASHBOARD;
-  const ksStackName = process.env.KAFKA_STREAMS_PORTAINER_STACK;
-  const ksContainerName = process.env.KAFKA_STREAMS_CONTAINER_NAME;
-  const ksSignal = process.env.KAFKA_STREAMS_SIGNAL || 'Nest application successfully started';
+  const kcEndpointId = process.env.KAFKA_CONNECT_PORTAINER_DASHBOARD;
+  const kcContainerName = process.env.KAFKA_CONNECT_CONTAINER_NAME;
+  const kcTopicPrefix = process.env.KAFKA_CONNECT_TOPIC_PREFIX || 'docker-connect';
 
   const bootstrapServers = process.env.KAFKA_BOOTSTRAP_SERVERS;
-  const streamsAppId = process.env.KAFKA_STREAMS_APP_ID;
 
   const dbzEndpointId = process.env.DBZ_PORTAINER_DASHBOARD;
   const dbzContainerName = process.env.DBZ_CONTAINER_NAME;
@@ -37,62 +35,51 @@ async function runResetConnectors(jobId) {
   };
 
   try {
-    // Step 0: Stop kafka-streams container
-    step(0, 'running', 'Stopping kafka-streams container...');
-    if (!ksEndpointId || !ksContainerName) throw new Error('Kafka Streams service not configured (KAFKA_STREAMS_PORTAINER_DASHBOARD / KAFKA_STREAMS_CONTAINER_NAME)');
-    const ksContainer = await portainer.findContainer(ksEndpointId, ksContainerName);
-    if (!ksContainer) throw new Error(`kafka-streams container "${ksContainerName}" not found`);
-    await portainer.stopContainer(ksEndpointId, ksContainer.Id);
-    step(0, 'success', 'kafka-streams container stopped');
+    // Step 0: Stop kafka-connect container
+    step(0, 'running', 'Stopping kafka-connect container...');
+    if (!kcEndpointId || !kcContainerName) throw new Error('Kafka Connect service not configured (KAFKA_CONNECT_PORTAINER_DASHBOARD / KAFKA_CONNECT_CONTAINER_NAME)');
+    const kcContainer = await portainer.findContainer(kcEndpointId, kcContainerName);
+    if (!kcContainer) throw new Error(`kafka-connect container "${kcContainerName}" not found`);
+    await portainer.stopContainer(kcEndpointId, kcContainer.Id);
+    step(0, 'success', 'kafka-connect container stopped');
 
-    // Step 1: Delete kafka-streams topics
-    step(1, 'running', `Deleting Kafka topics for app "${streamsAppId}"...`);
+    // Step 1: Delete docker-connect topics
+    step(1, 'running', `Deleting Kafka topics with prefix "${kcTopicPrefix}"...`);
     if (!bootstrapServers) throw new Error('KAFKA_BOOTSTRAP_SERVERS not configured');
-    if (!streamsAppId) throw new Error('KAFKA_STREAMS_APP_ID not configured');
-    const deletedTopics = await kafkaLib.deleteKafkaStreamsTopics(bootstrapServers, streamsAppId);
+    const deletedTopics = await kafkaLib.deleteTopicsByPrefix(bootstrapServers, kcTopicPrefix);
     step(
       1,
       'success',
-      `Deleted ${deletedTopics.length} topics: ${deletedTopics.join(', ') || '(none found)'}`
+      `Deleted ${deletedTopics.length} topic${deletedTopics.length !== 1 ? 's' : ''}: ${deletedTopics.join(', ') || '(none found)'}`
     );
 
-    // Step 2: Restart kafka-streams container
-    step(2, 'running', 'Redeploying kafka-streams container...');
-    await portainer.restartContainer(ksEndpointId, ksContainer.Id);
-    step(2, 'success', 'kafka-streams container restart triggered');
+    // Step 2: Restart kafka-connect container
+    step(2, 'running', 'Redeploying kafka-connect container...');
+    await portainer.restartContainer(kcEndpointId, kcContainer.Id);
+    step(2, 'success', 'kafka-connect container restart triggered');
 
-    // Step 3: Wait for kafka-streams startup
-    step(3, 'running', `Waiting for signal: "${ksSignal}"...`);
+    // Step 3: Wait for Kafka Connect REST API to be ready
+    step(3, 'running', 'Waiting for Kafka Connect REST API to become ready...');
+    if (!kafkaConnectUrl) throw new Error('KAFKA_CONNECT_URL not configured');
     const startTime = Date.now();
-    let since = Math.floor(Date.now() / 1000) - 5;
     await new Promise((resolve, reject) => {
       const interval = setInterval(async () => {
         try {
           if (Date.now() - startTime > TIMEOUT_MS) {
             clearInterval(interval);
-            return reject(new Error('Timeout waiting for kafka-streams startup'));
+            return reject(new Error('Timeout waiting for Kafka Connect to become ready'));
           }
-          const freshContainer = await portainer.findContainer(ksEndpointId, ksContainerName);
-          if (!freshContainer) return;
-          const lines = await portainer.getContainerLogs(ksEndpointId, freshContainer.Id, {
-            tail: 50,
-            since,
-          });
-          since = Math.floor(Date.now() / 1000);
-          for (const line of lines) {
-            jobs.log(jobId, `[KS LOG] ${line}`, 'log');
-            if (line.includes(ksSignal)) {
-              clearInterval(interval);
-              resolve();
-              return;
-            }
+          const res = await axios.get(`${kafkaConnectUrl}/connectors`, { timeout: 5000 });
+          if (res.status === 200) {
+            clearInterval(interval);
+            resolve();
           }
-        } catch (e) {
-          jobs.log(jobId, `Log poll error: ${e.message}`, 'warn');
+        } catch {
+          // not ready yet, keep polling
         }
       }, LOG_POLL_INTERVAL);
     });
-    step(3, 'success', 'kafka-streams started successfully');
+    step(3, 'success', 'Kafka Connect is ready to accept connector configurations');
 
     // Step 4: Restart DBZ service
     step(4, 'running', 'Restarting DBZ service...');
@@ -104,7 +91,6 @@ async function runResetConnectors(jobId) {
 
     // Step 5: Check connector status
     step(5, 'running', 'Checking Kafka Connect connector status...');
-    if (!kafkaConnectUrl) throw new Error('KAFKA_CONNECT_URL not configured');
     const connListRes = await axios.get(`${kafkaConnectUrl}/connectors`);
     const allConnectors = connListRes.data;
 
@@ -135,7 +121,6 @@ async function runResetConnectors(jobId) {
   } catch (err) {
     jobs.log(jobId, `Error: ${err.message}`, 'error');
     jobs.setStatus(jobId, 'error', { error: err.message });
-    // Mark any still-pending steps that haven't been touched
     for (let i = 0; i < 6; i++) {
       const job = jobs.get(jobId);
       if (job && (!job.steps[i] || job.steps[i].status === 'pending' || job.steps[i].status === undefined)) {

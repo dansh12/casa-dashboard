@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets (keep .env.example committed)
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Vite
+.vite/
+
+# Logs and debug
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local tooling / MCP
+.playwright-mcp/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.idea/
+*.swp
+*.swo
+*~
+
+# Optional tooling
+.cache/
+*.tsbuildinfo
+coverage/

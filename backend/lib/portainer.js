@@ -1,5 +1,6 @@
 'use strict';
 const axios = require('axios');
+const yaml = require('js-yaml');
 
 function stripDockerLogs(buffer) {
   const lines = [];
@@ -21,13 +22,58 @@ function stripDockerLogs(buffer) {
 class PortainerClient {
   constructor() {
     if (!process.env.PORTAINER_URL) throw new Error('PORTAINER_URL not set');
-    const token = process.env.PORTAINER_TOKEN || process.env.PORTAINER_API_KEY;
-    if (!token) throw new Error('PORTAINER_TOKEN not set (or legacy PORTAINER_API_KEY)');
+    this._baseURL = process.env.PORTAINER_URL.replace(/\/$/, '');
+    this._token = process.env.PORTAINER_TOKEN || process.env.PORTAINER_API_KEY;
+    this._username = process.env.PORTAINER_USERNAME;
+    this._password = process.env.PORTAINER_PASSWORD;
+
+    if (!this._token && !(this._username && this._password)) {
+      throw new Error('Portainer auth not configured: set PORTAINER_TOKEN or PORTAINER_USERNAME+PORTAINER_PASSWORD');
+    }
+
     this.client = axios.create({
-      baseURL: process.env.PORTAINER_URL.replace(/\/$/, ''),
-      headers: { Authorization: `Bearer ${token}` },
+      baseURL: this._baseURL,
+      headers: { Authorization: `Bearer ${this._token || ''}` },
       timeout: 30000,
     });
+
+    // On startup, eagerly refresh the token if credentials are available.
+    this._startupRefresh = (this._username && this._password)
+      ? this._refreshToken().catch(err => console.warn('[portainer] startup token refresh failed:', err.message))
+      : Promise.resolve();
+
+    // Wait for startup refresh before sending any request.
+    this.client.interceptors.request.use(async config => {
+      await this._startupRefresh;
+      return config;
+    });
+
+    // On 401, refresh the token and retry the original request (max 3 times).
+    this.client.interceptors.response.use(
+      res => res,
+      async error => {
+        const config = error.config;
+        if (error.response?.status === 401 && this._username && this._password) {
+          config._retryCount = (config._retryCount || 0) + 1;
+          if (config._retryCount <= 3) {
+            await this._refreshToken();
+            config.headers['Authorization'] = `Bearer ${this._token}`;
+            return this.client.request(config);
+          }
+        }
+        throw error;
+      }
+    );
+  }
+
+  async _refreshToken() {
+    const res = await axios.post(`${this._baseURL}/api/auth`, {
+      Username: this._username,
+      Password: this._password,
+    });
+    this._token = res.data.jwt;
+    this.client.defaults.headers.common['Authorization'] = `Bearer ${this._token}`;
+    console.log('[portainer] token refreshed successfully');
   }
 
   async findStack(endpointId, stackName) {
@@ -37,28 +83,88 @@ class PortainerClient {
     return stack;
   }
 
-  async getStackEnv(endpointId, stackName) {
-    const stack = await this.findStack(endpointId, stackName);
-    return stack.Env || [];
-  }
-
   async getStackFile(stackId) {
     const res = await this.client.get(`/api/stacks/${stackId}/file`);
     return res.data.StackFileContent;
   }
 
+  // Extract all env vars from all services in a compose file into [{name, value}]
+  _parseComposeEnv(stackFileContent) {
+    const compose = yaml.load(stackFileContent);
+    const result = {};
+    for (const svc of Object.values(compose.services || {})) {
+      const env = svc.environment;
+      if (!env) continue;
+      if (Array.isArray(env)) {
+        for (const entry of env) {
+          const idx = entry.indexOf('=');
+          if (idx !== -1) result[entry.slice(0, idx)] = entry.slice(idx + 1);
+        }
+      } else {
+        for (const [k, v] of Object.entries(env)) {
+          result[k] = v == null ? '' : String(v);
+        }
+      }
+    }
+    return Object.entries(result).map(([name, value]) => ({ name, value }));
+  }
+
+  // Apply envUpdates to the compose YAML string, returns updated YAML string
+  _applyComposeEnvUpdates(stackFileContent, envUpdates) {
+    const compose = yaml.load(stackFileContent);
+    for (const svc of Object.values(compose.services || {})) {
+      const env = svc.environment;
+      if (!env) continue;
+      if (Array.isArray(env)) {
+        for (const key of Object.keys(envUpdates)) {
+          const idx = env.findIndex(e => e.startsWith(key + '=') || e === key);
+          if (idx !== -1) {
+            env[idx] = `${key}=${envUpdates[key]}`;
+          }
+        }
+      } else {
+        for (const key of Object.keys(envUpdates)) {
+          if (Object.prototype.hasOwnProperty.call(env, key)) {
+            env[key] = envUpdates[key];
+          }
+        }
+      }
+    }
+    return yaml.dump(compose, { lineWidth: -1 });
+  }
+
+  // Remove an env var key from all services in the compose YAML, returns updated YAML string
+  _deleteComposeEnvKey(stackFileContent, envKey) {
+    const compose = yaml.load(stackFileContent);
+    for (const svc of Object.values(compose.services || {})) {
+      const env = svc.environment;
+      if (!env) continue;
+      if (Array.isArray(env)) {
+        svc.environment = env.filter(e => !e.startsWith(envKey + '=') && e !== envKey);
+      } else {
+        delete env[envKey];
+      }
+    }
+    return yaml.dump(compose, { lineWidth: -1 });
+  }
+
+  async getStackEnv(endpointId, stackName) {
+    const stack = await this.findStack(endpointId, stackName);
+    const stackFileContent = await this.getStackFile(stack.Id);
+    return this._parseComposeEnv(stackFileContent);
+  }
+
   async updateStackEnv(endpointId, stackName, envUpdates, redeploy = false) {
     const stack = await this.findStack(endpointId, stackName);
-    const { Id: stackId, Env: currentEnv = [] } = stack;
-    const envMap = Object.fromEntries(currentEnv.map(({ name, value }) => [name, value]));
-    Object.assign(envMap, envUpdates);
-    const newEnv = Object.entries(envMap).map(([name, value]) => ({ name, value }));
-    const stackFileContent = await this.getStackFile(stackId);
+    const rawContent = await this.getStackFile(stack.Id);
+    const updatedContent = Object.keys(envUpdates).length > 0
+      ? this._applyComposeEnvUpdates(rawContent, envUpdates)
+      : rawContent;
     const params = { endpointId };
     if (redeploy) params.pullImage = true;
     const res = await this.client.put(
-      `/api/stacks/${stackId}`,
-      { stackFileContent, env: newEnv, prune: false },
+      `/api/stacks/${stack.Id}`,
+      { stackFileContent: updatedContent, env: stack.Env || [], prune: false },
       { params }
     );
     return res.data;
@@ -66,12 +172,11 @@ class PortainerClient {
 
   async deleteEnvVar(endpointId, stackName, envKey) {
     const stack = await this.findStack(endpointId, stackName);
-    const { Id: stackId, Env: currentEnv = [] } = stack;
-    const newEnv = currentEnv.filter(e => e.name !== envKey);
-    const stackFileContent = await this.getStackFile(stackId);
+    const rawContent = await this.getStackFile(stack.Id);
+    const updatedContent = this._deleteComposeEnvKey(rawContent, envKey);
     const res = await this.client.put(
-      `/api/stacks/${stackId}`,
-      { stackFileContent, env: newEnv, prune: false },
+      `/api/stacks/${stack.Id}`,
+      { stackFileContent: updatedContent, env: stack.Env || [], prune: false },
       { params: { endpointId } }
     );
     return res.data;

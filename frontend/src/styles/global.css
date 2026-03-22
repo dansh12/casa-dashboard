@@ -26,6 +26,34 @@
   --radius-lg: 8px;
 }
 
+/* === LIGHT THEME === */
+html[data-theme="light"] {
+  --bg-base: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f0f1f3;
+  --bg-hover: #e8eaed;
+  --border: #dde0e5;
+  --border-bright: #c8ccd2;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --text-dim: #9ca3af;
+  --text-mono: #374151;
+  --green: #16a34a;
+  --green-dim: rgba(22, 163, 74, 0.12);
+  --amber: #d97706;
+  --amber-dim: rgba(217, 119, 6, 0.12);
+  --red: #dc2626;
+  --red-dim: rgba(220, 38, 38, 0.1);
+  --blue: #2563eb;
+  --blue-dim: rgba(37, 99, 235, 0.1);
+  --purple: #7c3aed;
+}
+
+html[data-theme="light"] input[type="datetime-local"] {
+  color-scheme: light;
+}
+
 /* === RESET === */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -159,6 +187,43 @@ body {
   color: var(--text-dim);
   font-family: var(--font-mono);
   font-size: 10px;
+}
+
+/* === TAB NAV === */
+.tab-nav {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.tab-nav__inner {
+  display: flex;
+  padding: 0 24px;
+  gap: 0;
+}
+
+.tab-nav__tab {
+  padding: 12px 20px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+  margin-bottom: -1px;
+  letter-spacing: 0.02em;
+}
+
+.tab-nav__tab:hover {
+  color: var(--text-primary);
+}
+
+.tab-nav__tab--active {
+  color: var(--text-primary);
+  border-bottom-color: var(--blue);
 }
 
 /* === PANEL === */
@@ -507,7 +572,7 @@ input[type="number"]::-webkit-outer-spin-button {
 
 /* === LOG VIEWER === */
 .log-viewer {
-  background: #0a0a0a;
+  background: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow-y: auto;
@@ -952,6 +1017,30 @@ input[type="number"]::-webkit-outer-spin-button {
 
 .connector-card--error .connector-card__state {
   color: var(--red);
+}
+
+/* === THEME TOGGLE === */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.theme-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--text-dim);
 }
 
 /* === SCROLLBAR STYLING === */
