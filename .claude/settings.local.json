@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"require\\(''''./lib/portainer''''\\)\")",
+      "Bash(npm install:*)",
+      "Bash(npm init:*)",
+      "Bash(npx playwright:*)",
+      "Bash(find /Users/workschool/casa/dashboard -name .github -o -name Makefile -o -name docker-compose*)",
+      "mcp__playwright__browser_navigate",
+      "mcp__playwright__browser_take_screenshot"
+    ]
+  }
+}

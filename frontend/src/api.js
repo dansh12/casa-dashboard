@@ -1,0 +1,71 @@
+const BASE = '/api';
+
+export async function getStatus() {
+  const res = await fetch(`${BASE}/status`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function runInsertGL(from, to) {
+  const res = await fetch(`${BASE}/insert-gl/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json(); // { jobId }
+}
+
+export async function runDR(startRange, endRange) {
+  const res = await fetch(`${BASE}/dr/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startRange, endRange }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
+export async function getStreamConfig(service) {
+  const res = await fetch(`${BASE}/stream-config/${service}`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function updateStreamConfig(service, name, value) {
+  const res = await fetch(`${BASE}/stream-config/${service}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, value }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
+export async function deleteStreamConfig(service, varName) {
+  const res = await fetch(`${BASE}/stream-config/${service}/${encodeURIComponent(varName)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
+export async function runResetConnectors() {
+  const res = await fetch(`${BASE}/reset-connectors/run`, { method: 'POST' });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
+export function createJobStream(path, jobId, handlers) {
+  const es = new EventSource(`${BASE}/${path}/stream/${jobId}`);
+  es.addEventListener('init', e => handlers.onInit?.(JSON.parse(e.data)));
+  es.addEventListener('log', e => handlers.onLog?.(JSON.parse(e.data)));
+  es.addEventListener('step', e => handlers.onStep?.(JSON.parse(e.data)));
+  es.addEventListener('status', e => handlers.onStatus?.(JSON.parse(e.data)));
+  es.addEventListener('connectors', e => handlers.onConnectors?.(JSON.parse(e.data)));
+  es.onerror = () => {
+    es.close();
+    handlers.onError?.();
+  };
+  return () => es.close();
+}
