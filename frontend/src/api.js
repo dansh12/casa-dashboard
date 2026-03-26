@@ -62,6 +62,16 @@ export async function getDbCount() {
   return res.json();
 }
 
+export async function getInsertTimes(startTime, endTime) {
+  const res = await fetch(`${BASE}/data-scripts/insert-times`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ startTime, endTime }),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
 export function createJobStream(path, jobId, handlers) {
   const es = new EventSource(`${BASE}/${path}/stream/${jobId}`);
   es.addEventListener('init', e => handlers.onInit?.(JSON.parse(e.data)));

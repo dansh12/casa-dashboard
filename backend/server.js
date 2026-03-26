@@ -12,6 +12,7 @@ app.use('/api/dr', require('./routes/dr'));
 app.use('/api/stream-config', require('./routes/streamConfig'));
 app.use('/api/reset-connectors', require('./routes/resetConnectors'));
 app.use('/api/services', require('./routes/services'));
+app.use('/api/data-scripts', require('./routes/dataScripts'));
 
 // Global error handler
 app.use((err, req, res, next) => {

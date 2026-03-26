@@ -215,6 +215,13 @@ class PortainerClient {
     );
   }
 
+  async removeContainer(endpointId, containerId) {
+    await this.client.delete(
+      `/api/endpoints/${endpointId}/docker/containers/${containerId}`,
+      { params: { force: true } }
+    );
+  }
+
   async getContainerLogs(endpointId, containerId, { tail = 100, since = 0 } = {}) {
     const res = await this.client.get(
       `/api/endpoints/${endpointId}/docker/containers/${containerId}/logs`,

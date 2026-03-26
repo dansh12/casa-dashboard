@@ -106,6 +106,15 @@ body {
   flex: 1;
 }
 
+.grid-row--left {
+  align-items: flex-start;
+}
+
+.grid-row--left > * {
+  width: 320px;
+  flex: none;
+}
+
 /* === HEADER === */
 .header {
   display: flex;
@@ -1253,4 +1262,103 @@ input[type="number"]::-webkit-outer-spin-button {
   .add-env-select {
     min-width: unset;
   }
+}
+
+/* =========================================================================
+   INSERT TIMES QUERY (Data Scripts tab)
+   ========================================================================= */
+
+.insert-times-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.insert-times-form__fields {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.insert-times-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.insert-times-result {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.insert-times-result__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.insert-times-result__label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  width: 60px;
+  flex-shrink: 0;
+}
+
+.insert-times-result__value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+/* === FOOTER === */
+.app-footer {
+  margin-top: auto;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+}
+
+.app-footer__egg {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s;
+}
+
+.app-footer__egg:hover {
+  color: var(--text-secondary);
+}
+
+/* === EASTER EGG OVERLAY === */
+.egg-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  cursor: pointer;
+}
+
+.egg-image {
+  max-width: 90vw;
+  max-height: 85vh;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
 }
