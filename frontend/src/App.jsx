@@ -4,12 +4,15 @@ import InsertGL from './components/InsertGL';
 import DR from './components/DR';
 import StreamConfig from './components/StreamConfig';
 import ResetConnectors from './components/ResetConnectors';
+import DataInsertedToDB from './components/DataInsertedToDB';
 import { getStatus } from './api';
 
 const TABS = [
   { id: 'data-insertion', label: 'Data Insertion' },
   { id: 'env', label: 'ENV' },
   { id: 'reruns', label: 'Reruns' },
+  { id: 'live-data', label: 'Live Data' },
+  { id: 'services-status', label: 'Services Status' },
 ];
 
 function getInitialTheme() {
@@ -81,6 +84,21 @@ export default function App() {
         {activeTab === 'reruns' && (
           <div className="grid-row grid-row--1col">
             <ResetConnectors />
+          </div>
+        )}
+        {activeTab === 'live-data' && (
+          <div className="tab-empty">
+            <div className="tab-empty__icon">◎</div>
+            <div className="tab-empty__title">Live Data</div>
+            <div className="tab-empty__msg">No services connected yet. Monitors and live feeds will appear here.</div>
+          </div>
+        )}
+        {activeTab === 'services-status' && (
+          <div className="services-status-group">
+            <div className="services-status-group__header">Services Status</div>
+            <div className="grid-row grid-row--2col">
+              <DataInsertedToDB />
+            </div>
           </div>
         )}
       </main>

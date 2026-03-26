@@ -56,6 +56,12 @@ export async function runResetConnectors() {
   return res.json();
 }
 
+export async function getDbCount() {
+  const res = await fetch(`${BASE}/services/db-count`);
+  if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+  return res.json();
+}
+
 export function createJobStream(path, jobId, handlers) {
   const es = new EventSource(`${BASE}/${path}/stream/${jobId}`);
   es.addEventListener('init', e => handlers.onInit?.(JSON.parse(e.data)));

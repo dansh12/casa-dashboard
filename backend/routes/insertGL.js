@@ -4,7 +4,7 @@ const router = express.Router();
 const portainerLib = require('../lib/portainer');
 const jobs = require('../lib/jobs');
 
-const STARTUP_SIGNAL = 'Nest application successfully started';
+const STARTUP_SIGNAL = process.env.NEST_APPLICATIONS_SIGNAL;
 const LOG_POLL_INTERVAL = 2000;
 const TIMEOUT_MS = 5 * 60 * 1000;
 

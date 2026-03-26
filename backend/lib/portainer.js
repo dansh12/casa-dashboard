@@ -37,8 +37,11 @@ class PortainerClient {
       timeout: 30000,
     });
 
-    // On startup, eagerly refresh the token if credentials are available.
-    this._startupRefresh = (this._username && this._password)
+    // Only eagerly refresh on startup if no static token is configured.
+    // If PORTAINER_TOKEN is set, use it directly — avoid unnecessary login
+    // attempts that can trigger Portainer's brute-force lockout (especially
+    // with nodemon, which restarts the process on every file save).
+    this._startupRefresh = (!this._token && this._username && this._password)
       ? this._refreshToken().catch(err => console.warn('[portainer] startup token refresh failed:', err.message))
       : Promise.resolve();
 
@@ -48,14 +51,15 @@ class PortainerClient {
       return config;
     });
 
-    // On 401, refresh the token and retry the original request (max 3 times).
+    // On 401, refresh the token and retry once. Limit to 1 retry to avoid
+    // rapid re-auth loops that can trigger Portainer's brute-force lockout.
     this.client.interceptors.response.use(
       res => res,
       async error => {
         const config = error.config;
         if (error.response?.status === 401 && this._username && this._password) {
           config._retryCount = (config._retryCount || 0) + 1;
-          if (config._retryCount <= 3) {
+          if (config._retryCount <= 1) {
             await this._refreshToken();
             config.headers['Authorization'] = `Bearer ${this._token}`;
             return this.client.request(config);
