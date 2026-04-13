@@ -12,6 +12,6 @@ services:
       context: ./frontend
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "81:81"
     depends_on:
       - backend

@@ -4,10 +4,10 @@ import { runDR, createJobStream } from '../api';
 
 const STATUS_LABELS = {
   pending: { text: 'Pending', cls: 'status--pending' },
-  'updating-env': { text: 'Updating environment...', cls: 'status--running' },
-  restarting: { text: 'Restarting service...', cls: 'status--running' },
-  waiting: { text: 'Waiting for startup...', cls: 'status--running' },
-  cleanup: { text: 'Cleaning up...', cls: 'status--running' },
+  'updating-env': { text: 'Updating environment…', cls: 'status--running' },
+  restarting: { text: 'Restarting service…', cls: 'status--running' },
+  waiting: { text: 'Waiting for startup…', cls: 'status--running' },
+  cleanup: { text: 'Cleaning up…', cls: 'status--running' },
   done: { text: 'Completed', cls: 'status--success' },
   error: { text: 'Failed', cls: 'status--error' },
 };
@@ -74,6 +74,8 @@ export default function DR() {
   const [logs, setLogs] = useState([]);
   const [error, setError] = useState(null);
   const [closeStream, setCloseStream] = useState(null);
+  const [lastRun, setLastRun] = useState(null);
+  const [lastRunStatus, setLastRunStatus] = useState(null);
 
   const handleRun = useCallback(async () => {
     const startMs = dtToMs(start);
@@ -92,7 +94,11 @@ export default function DR() {
         onLog: entry => setLogs(prev => [...prev, entry]),
         onStatus: ({ status }) => {
           setJobStatus(status);
-          if (status === 'done' || status === 'error') setRunning(false);
+          if (status === 'done' || status === 'error') {
+            setRunning(false);
+            setLastRun(new Date());
+            setLastRunStatus(status);
+          }
         },
         onError: () => setRunning(false),
       });
@@ -109,7 +115,17 @@ export default function DR() {
   return (
     <div className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">DR</h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h2 className="panel__title">DR</h2>
+          {lastRun && (
+            <span
+              className={`panel__meta-item${lastRunStatus === 'done' ? ' panel__meta-item--success' : lastRunStatus === 'error' ? ' panel__meta-item--error' : ''}`}
+            >
+              Last run: {lastRun.toLocaleTimeString()} —{' '}
+              {lastRunStatus === 'done' ? 'completed' : 'failed'}
+            </span>
+          )}
+        </div>
         <span className="panel__tag">INITIAL_INSERT</span>
       </div>
       <div className="panel__body">
@@ -136,7 +152,7 @@ export default function DR() {
           <button className="btn btn--primary" onClick={handleRun} disabled={running}>
             {running ? (
               <>
-                <span className="btn__spinner" /> Running...
+                <span className="btn__spinner" /> Running…
               </>
             ) : (
               'Run'

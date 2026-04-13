@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { getInsertTimes } from '../api';
 
-// Returns 'YYYY-MM-DDTHH:mm' for use with datetime-local inputs.
-// Uses today's 00:00 / 12:00 if past noon, otherwise yesterday's.
 function getDefaultInputValues() {
   const now = new Date();
   const base = new Date(now);
@@ -17,7 +15,6 @@ function getDefaultInputValues() {
   };
 }
 
-// Convert datetime-local value ('YYYY-MM-DDTHH:mm') to postgres format ('YYYY-MM-DD HH:mm:ss')
 function toPostgresTimestamp(value) {
   return value.replace('T', ' ') + ':00';
 }
@@ -69,13 +66,13 @@ export default function InsertTimesQuery() {
   return (
     <div className="panel">
       <div className="panel__header">
-        <span className="panel__title">get fastest &amp; slowest insert times</span>
+        <span className="panel__title">Fastest &amp; Slowest Insert Times</span>
       </div>
       <div className="panel__body">
-        <form className="insert-times-form" onSubmit={handleRun}>
-          <div className="insert-times-form__fields">
-            <label className="insert-times-form__field">
-              <span className="form-label">Start time</span>
+        <form onSubmit={handleRun} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="form-grid">
+            <div className="form-field">
+              <label className="form-label">Start time <span className="form-required">*</span></label>
               <input
                 type="datetime-local"
                 className="form-input"
@@ -83,9 +80,9 @@ export default function InsertTimesQuery() {
                 onChange={e => setStartTime(e.target.value)}
                 required
               />
-            </label>
-            <label className="insert-times-form__field">
-              <span className="form-label">End time</span>
+            </div>
+            <div className="form-field">
+              <label className="form-label">End time <span className="form-required">*</span></label>
               <input
                 type="datetime-local"
                 className="form-input"
@@ -93,14 +90,16 @@ export default function InsertTimesQuery() {
                 onChange={e => setEndTime(e.target.value)}
                 required
               />
-            </label>
+            </div>
           </div>
-          <button className="btn btn--primary" type="submit" disabled={loading}>
-            {loading ? <span className="btn__spinner" /> : 'Run'}
-          </button>
+          <div className="panel__actions">
+            <button className="btn btn--primary" type="submit" disabled={loading}>
+              {loading ? <><span className="btn__spinner" /> Running…</> : 'Run Query'}
+            </button>
+          </div>
         </form>
 
-        {error && <div className="alert alert--error" style={{ marginTop: 16 }}>{error}</div>}
+        {error && <div className="alert alert--error" style={{ marginTop: 8 }}>{error}</div>}
 
         {result && (
           <div className="insert-times-result">

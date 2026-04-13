@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { getStreamConfig, updateStreamConfig, deleteStreamConfig } from '../api';
 
 const STREAM_CONFIG_DEFS = [
@@ -105,11 +106,20 @@ function Tooltip({ def }) {
   );
 }
 
-function Flash({ message, type = 'success' }) {
-  return (
-    <span className={`alert alert--${type} flash`} style={{ padding: '4px 10px', fontSize: '11px' }}>
-      {message}
-    </span>
+/* === Toast system === */
+const TOAST_ICONS = { success: '✓', error: '✗', warn: '⚠' };
+
+function ToastPortal({ toasts }) {
+  return createPortal(
+    <div className="toast-container">
+      {toasts.map(t => (
+        <div key={t.id} className={`toast toast--${t.type}`}>
+          <span className="toast__icon">{TOAST_ICONS[t.type] ?? '●'}</span>
+          <span className="toast__message">{t.message}</span>
+        </div>
+      ))}
+    </div>,
+    document.body
   );
 }
 
@@ -118,24 +128,20 @@ export default function StreamConfig({ service, label }) {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
 
-  // Edit state: key -> { value: string, saving: bool }
   const [editState, setEditState] = useState({});
-  // Delete confirm state: key -> true
   const [deleteConfirm, setDeleteConfirm] = useState({});
 
-  // Add row state
   const [addKey, setAddKey] = useState('');
   const [addValue, setAddValue] = useState('');
   const [adding, setAdding] = useState(false);
 
-  // Flash messages: array of { id, message, type }
-  const [flashes, setFlashes] = useState([]);
-  const flashCounter = useRef(0);
+  const [toasts, setToasts] = useState([]);
+  const toastCounter = useRef(0);
 
-  const showFlash = useCallback((message, type = 'success') => {
-    const id = ++flashCounter.current;
-    setFlashes(prev => [...prev, { id, message, type }]);
-    setTimeout(() => setFlashes(prev => prev.filter(f => f.id !== id)), 2000);
+  const showToast = useCallback((message, type = 'success') => {
+    const id = ++toastCounter.current;
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
   }, []);
 
   const loadVars = useCallback(async () => {
@@ -155,7 +161,6 @@ export default function StreamConfig({ service, label }) {
     loadVars();
   }, [loadVars]);
 
-  // Edit handlers
   const startEdit = (name, currentValue) => {
     setEditState(prev => ({ ...prev, [name]: { value: currentValue, saving: false } }));
     setDeleteConfirm(prev => { const n = { ...prev }; delete n[name]; return n; });
@@ -173,14 +178,13 @@ export default function StreamConfig({ service, label }) {
       await updateStreamConfig(service, name, editEntry.value);
       setVars(prev => prev.map(v => v.name === name ? { ...v, value: editEntry.value } : v));
       setEditState(prev => { const n = { ...prev }; delete n[name]; return n; });
-      showFlash('Saved');
+      showToast('Variable saved successfully', 'success');
     } catch (e) {
       setEditState(prev => ({ ...prev, [name]: { ...prev[name], saving: false } }));
-      showFlash(e.message, 'error');
+      showToast(e.message, 'error');
     }
   };
 
-  // Delete handlers
   const askDelete = name => {
     setDeleteConfirm(prev => ({ ...prev, [name]: true }));
     setEditState(prev => { const n = { ...prev }; delete n[name]; return n; });
@@ -195,13 +199,12 @@ export default function StreamConfig({ service, label }) {
       await deleteStreamConfig(service, name);
       setVars(prev => prev.filter(v => v.name !== name));
       setDeleteConfirm(prev => { const n = { ...prev }; delete n[name]; return n; });
-      showFlash('Deleted', 'warn');
+      showToast('Variable deleted', 'warn');
     } catch (e) {
-      showFlash(e.message, 'error');
+      showToast(e.message, 'error');
     }
   };
 
-  // Add handlers
   const handleAdd = async () => {
     if (!addKey) return;
     setAdding(true);
@@ -214,228 +217,249 @@ export default function StreamConfig({ service, label }) {
       });
       setAddKey('');
       setAddValue('');
-      showFlash('Added');
+      showToast('Variable added', 'success');
     } catch (e) {
-      showFlash(e.message, 'error');
+      showToast(e.message, 'error');
     } finally {
       setAdding(false);
     }
   };
 
-  // Keys already in use
   const usedKeys = new Set(vars.map(v => v.name));
   const availableKeys = STREAM_CONFIG_DEFS.filter(d => !usedKeys.has(d.key));
 
   return (
-    <div className="panel">
-      <div className="panel__header">
-        <h2 className="panel__title">{label}</h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {flashes.map(f => <Flash key={f.id} message={f.message} type={f.type} />)}
-          <span className="panel__tag">STREAM_CONFIG</span>
-          <button
-            className="btn btn--ghost btn--sm btn--icon"
-            onClick={loadVars}
-            disabled={loading}
-            title="Refresh"
-            style={{ marginLeft: 4 }}
-          >
-            ↻
-          </button>
-        </div>
-      </div>
-      <div className="panel__body">
-        {loading && (
-          <div style={{ color: 'var(--text-dim)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="btn__spinner" style={{ width: 10, height: 10, borderWidth: 1.5 }} />
-            Loading...
+    <>
+      <ToastPortal toasts={toasts} />
+      <div className="panel">
+        <div className="panel__header">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <h2 className="panel__title">{label}</h2>
+            {!loading && !fetchError && (
+              <span style={{ fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                {vars.length} variable{vars.length !== 1 ? 's' : ''} configured
+              </span>
+            )}
           </div>
-        )}
-        {fetchError && (
-          <div className="alert alert--error">
-            {fetchError}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="panel__tag">STREAM_CONFIG</span>
             <button
-              className="btn btn--ghost btn--sm"
+              className="btn btn--ghost btn--sm btn--icon"
               onClick={loadVars}
-              style={{ marginLeft: 10 }}
+              disabled={loading}
+              title="Refresh"
+              style={{ marginLeft: 4 }}
             >
-              Retry
+              {loading ? <span className="btn__spinner" style={{ width: 10, height: 10, borderWidth: 1.5 }} /> : '↻'}
             </button>
           </div>
-        )}
-        {!loading && !fetchError && (
-          <>
-            {vars.length === 0 ? (
-              <div style={{ color: 'var(--text-dim)', fontSize: 12, fontFamily: 'var(--font-mono)', padding: '8px 0' }}>
-                No STREAM_CONFIG_* variables configured.
-              </div>
-            ) : (
-              <table className="stream-config-table">
-                <thead>
-                  <tr>
-                    <th>Variable</th>
-                    <th>Value</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {vars.map(v => {
-                    const isEditing = !!editState[v.name];
-                    const isDeleting = !!deleteConfirm[v.name];
-                    const defEntry = STREAM_CONFIG_DEFS.find(d => d.key === v.name);
+        </div>
 
-                    return (
-                      <tr key={v.name}>
-                        <td className="td-key">
-                          <span className="tooltip-wrap">
-                            {v.name}
-                            {defEntry && <Tooltip def={defEntry} />}
-                          </span>
-                        </td>
-                        <td className="td-value">
-                          {isEditing ? (
-                            <input
-                              className="form-input form-input--mono"
-                              style={{ padding: '4px 8px', fontSize: 11 }}
-                              value={editState[v.name].value}
-                              onChange={e =>
-                                setEditState(prev => ({
-                                  ...prev,
-                                  [v.name]: { ...prev[v.name], value: e.target.value },
-                                }))
-                              }
-                              disabled={editState[v.name].saving}
-                              autoFocus
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') saveEdit(v.name);
-                                if (e.key === 'Escape') cancelEdit(v.name);
-                              }}
-                            />
-                          ) : (
-                            v.value
-                          )}
-                        </td>
-                        <td>
-                          <div className="td-actions">
-                            {isDeleting ? (
-                              <>
-                                <span style={{ fontSize: 11, color: 'var(--amber)', fontFamily: 'var(--font-mono)' }}>
-                                  Delete?
-                                </span>
-                                <button
-                                  className="btn btn--danger btn--sm"
-                                  onClick={() => confirmDelete(v.name)}
-                                >
-                                  Yes
-                                </button>
-                                <button
-                                  className="btn btn--ghost btn--sm"
-                                  onClick={() => cancelDelete(v.name)}
-                                >
-                                  No
-                                </button>
-                              </>
-                            ) : isEditing ? (
-                              <>
-                                <button
-                                  className="btn btn--primary btn--sm"
-                                  onClick={() => saveEdit(v.name)}
-                                  disabled={editState[v.name].saving}
-                                >
-                                  {editState[v.name].saving ? 'Saving...' : 'Save'}
-                                </button>
-                                <button
-                                  className="btn btn--ghost btn--sm"
-                                  onClick={() => cancelEdit(v.name)}
-                                  disabled={editState[v.name].saving}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  className="btn btn--ghost btn--sm"
-                                  onClick={() => startEdit(v.name, v.value)}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  className="btn btn--ghost btn--sm"
-                                  style={{ color: 'var(--red)', borderColor: 'rgba(239,68,68,0.3)' }}
-                                  onClick={() => askDelete(v.name)}
-                                >
-                                  Del
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
+        <div className="panel__body">
+          <div className="context-banner">
+            <span className="context-banner__icon">ℹ</span>
+            <div className="context-banner__text">
+              <strong>Portainer-synced variables</strong>
+              Changes are applied to the container environment on next restart. Use the variable selector below to add new config keys.
+            </div>
+          </div>
 
-            <div className="add-env-row">
-              <select
-                className="add-env-select"
-                value={addKey}
-                onChange={e => setAddKey(e.target.value)}
-                disabled={adding}
-              >
-                <option value="">-- Select variable --</option>
-                {availableKeys.map(d => (
-                  <option key={d.key} value={d.key} title={d.desc}>
-                    {d.key}
-                  </option>
-                ))}
-                {/* Also allow custom / already-used keys by typing */}
-              </select>
-              <div className="add-env-value">
-                <input
-                  className="form-input form-input--mono"
-                  type="text"
-                  placeholder="value"
-                  value={addValue}
-                  onChange={e => setAddValue(e.target.value)}
-                  disabled={adding || !addKey}
-                  onKeyDown={e => { if (e.key === 'Enter' && addKey) handleAdd(); }}
-                />
-              </div>
+          {fetchError && (
+            <div className="alert alert--error">
+              {fetchError}
               <button
-                className="btn btn--primary btn--sm"
-                onClick={handleAdd}
-                disabled={adding || !addKey}
+                className="btn btn--ghost btn--sm"
+                onClick={loadVars}
+                style={{ marginLeft: 10 }}
               >
-                {adding ? 'Adding...' : 'Add'}
+                Retry
               </button>
             </div>
-            {addKey && (() => {
-              const def = STREAM_CONFIG_DEFS.find(d => d.key === addKey);
-              return def ? (
-                <div style={{
-                  fontSize: 11,
-                  color: 'var(--text-secondary)',
-                  fontFamily: 'var(--font-mono)',
-                  padding: '6px 10px',
-                  background: 'var(--bg-elevated)',
-                  borderRadius: 'var(--radius)',
-                  border: '1px solid var(--border)',
-                  lineHeight: 1.6,
-                }}>
-                  <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{def.label}</span>
-                  {' — '}{def.desc}
-                  <span style={{ display: 'block', color: 'var(--amber)', marginTop: 4 }}>
-                    {def.hint}
-                  </span>
+          )}
+
+          {!loading && !fetchError && (
+            <>
+              {vars.length === 0 ? (
+                <div style={{ color: 'var(--text-dim)', fontSize: 12, fontFamily: 'var(--font-mono)', padding: '8px 0' }}>
+                  No STREAM_CONFIG_* variables configured.
                 </div>
-              ) : null;
-            })()}
-          </>
-        )}
+              ) : (
+                <table className="stream-config-table">
+                  <thead>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Value</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vars.map(v => {
+                      const isEditing = !!editState[v.name];
+                      const isDeleting = !!deleteConfirm[v.name];
+                      const defEntry = STREAM_CONFIG_DEFS.find(d => d.key === v.name);
+
+                      return (
+                        <tr key={v.name}>
+                          <td className="td-key">
+                            <span className="tooltip-wrap">
+                              {v.name}
+                              {defEntry && <Tooltip def={defEntry} />}
+                            </span>
+                          </td>
+                          <td className="td-value">
+                            {isEditing ? (
+                              <input
+                                className="form-input form-input--mono"
+                                style={{ padding: '4px 8px', fontSize: 11 }}
+                                value={editState[v.name].value}
+                                onChange={e =>
+                                  setEditState(prev => ({
+                                    ...prev,
+                                    [v.name]: { ...prev[v.name], value: e.target.value },
+                                  }))
+                                }
+                                disabled={editState[v.name].saving}
+                                autoFocus
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') saveEdit(v.name);
+                                  if (e.key === 'Escape') cancelEdit(v.name);
+                                }}
+                              />
+                            ) : (
+                              v.value
+                            )}
+                          </td>
+                          <td>
+                            <div className="td-actions">
+                              {isDeleting ? (
+                                <>
+                                  <span style={{ fontSize: 11, color: 'var(--amber)', fontFamily: 'var(--font-mono)' }}>
+                                    Delete?
+                                  </span>
+                                  <button
+                                    className="btn btn--danger btn--sm"
+                                    onClick={() => confirmDelete(v.name)}
+                                  >
+                                    Yes
+                                  </button>
+                                  <button
+                                    className="btn btn--ghost btn--sm"
+                                    onClick={() => cancelDelete(v.name)}
+                                  >
+                                    No
+                                  </button>
+                                </>
+                              ) : isEditing ? (
+                                <>
+                                  <button
+                                    className="btn btn--primary btn--sm"
+                                    onClick={() => saveEdit(v.name)}
+                                    disabled={editState[v.name].saving}
+                                  >
+                                    {editState[v.name].saving ? (
+                                      <><span className="btn__spinner" /> Saving…</>
+                                    ) : 'Save'}
+                                  </button>
+                                  <button
+                                    className="btn btn--ghost btn--sm"
+                                    onClick={() => cancelEdit(v.name)}
+                                    disabled={editState[v.name].saving}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    className="btn btn--ghost btn--sm"
+                                    onClick={() => startEdit(v.name, v.value)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    className="btn btn--ghost btn--sm"
+                                    style={{ color: 'var(--red)', borderColor: 'rgba(239,68,68,0.3)' }}
+                                    onClick={() => askDelete(v.name)}
+                                  >
+                                    Del
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: 10 }}>
+                  Add Variable
+                </div>
+                <div className="add-env-row">
+                  <select
+                    className="add-env-select"
+                    value={addKey}
+                    onChange={e => setAddKey(e.target.value)}
+                    disabled={adding}
+                  >
+                    <option value="">— Select variable —</option>
+                    {availableKeys.map(d => (
+                      <option key={d.key} value={d.key} title={d.desc}>
+                        {d.key}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="add-env-value">
+                    <input
+                      className="form-input form-input--mono"
+                      type="text"
+                      placeholder="value"
+                      value={addValue}
+                      onChange={e => setAddValue(e.target.value)}
+                      disabled={adding || !addKey}
+                      onKeyDown={e => { if (e.key === 'Enter' && addKey) handleAdd(); }}
+                    />
+                  </div>
+                  <button
+                    className="btn btn--primary"
+                    onClick={handleAdd}
+                    disabled={adding || !addKey}
+                  >
+                    {adding ? (
+                      <><span className="btn__spinner" /> Adding…</>
+                    ) : 'Add'}
+                  </button>
+                </div>
+                {addKey && (() => {
+                  const def = STREAM_CONFIG_DEFS.find(d => d.key === addKey);
+                  return def ? (
+                    <div style={{
+                      fontSize: 11,
+                      color: 'var(--text-secondary)',
+                      fontFamily: 'var(--font-mono)',
+                      padding: '8px 12px',
+                      background: 'var(--bg-elevated)',
+                      borderRadius: 'var(--radius)',
+                      border: '1px solid var(--border)',
+                      lineHeight: 1.6,
+                      marginTop: 8,
+                    }}>
+                      <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{def.label}</span>
+                      {' — '}{def.desc}
+                      <span style={{ display: 'block', color: 'var(--amber)', marginTop: 4 }}>
+                        {def.hint}
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
+              </div>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

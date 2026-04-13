@@ -4,16 +4,53 @@ import InsertGL from './components/InsertGL';
 import DR from './components/DR';
 import StreamConfig from './components/StreamConfig';
 import ResetConnectors from './components/ResetConnectors';
-import DataInsertedToDB from './components/DataInsertedToDB';
+import LiveDataSection from './components/LiveDataSection';
 import InsertTimesQuery from './components/InsertTimesQuery';
+import UpdateOracle from './components/UpdateOracle';
 import { getStatus } from './api';
+import { cacheGet, cacheSet } from './cache';
 
 const TABS = [
-  { id: 'live-data', label: 'Live Data' },
-  { id: 'data-insertion', label: 'Data Insertion' },
-  { id: 'env', label: 'ENV' },
-  { id: 'reruns', label: 'Reruns' },
-  { id: 'data-scripts', label: 'Data Scripts' },
+  {
+    id: 'live-data',
+    label: 'Live Data',
+    icon: '◉',
+    color: '#3b82f6',
+    iconBg: 'rgba(59,130,246,0.14)',
+    description: 'Monitor incoming data and DB sync status',
+  },
+  {
+    id: 'data-insertion',
+    label: 'Data Insertion',
+    icon: '⬆',
+    color: '#8b5cf6',
+    iconBg: 'rgba(139,92,246,0.14)',
+    description: 'Trigger GL and DR data insertion jobs',
+  },
+  {
+    id: 'env',
+    label: 'Variables',
+    icon: '⚙',
+    color: '#f59e0b',
+    iconBg: 'rgba(245,158,11,0.14)',
+    description: 'Manage Kafka Streams configuration variables',
+  },
+  {
+    id: 'reruns',
+    label: 'Automations',
+    icon: '↺',
+    color: '#ef4444',
+    iconBg: 'rgba(239,68,68,0.14)',
+    description: 'Reset site connectors and infrastructure',
+  },
+  {
+    id: 'data-scripts',
+    label: 'Data Scripts',
+    icon: '▶',
+    color: '#10b981',
+    iconBg: 'rgba(16,185,129,0.14)',
+    description: 'Query insert times and data diagnostics',
+  },
 ];
 
 function getInitialTheme() {
@@ -35,9 +72,9 @@ const EASTER_EGG_IMAGES = [
 ];
 
 export default function App() {
-  const [statuses, setStatuses] = useState([]);
+  const [statuses, setStatuses] = useState(() => cacheGet('service-statuses') ?? []);
   const [statusError, setStatusError] = useState(null);
-  const [activeTab, setActiveTab] = useState('live-data');
+  const [activeTab, setActiveTab] = useState(() => cacheGet('active-tab') ?? 'live-data');
   const [theme, setTheme] = useState(getInitialTheme);
   const [eggOpen, setEggOpen] = useState(false);
   const [eggImg, setEggImg] = useState(null);
@@ -62,10 +99,16 @@ export default function App() {
     try {
       const data = await getStatus();
       setStatuses(data);
+      cacheSet('service-statuses', data);
       setStatusError(null);
     } catch (e) {
       setStatusError(e.message);
     }
+  }, []);
+
+  const handleTabChange = useCallback((tab) => {
+    setActiveTab(tab);
+    cacheSet('active-tab', tab);
   }, []);
 
   useEffect(() => {
@@ -74,23 +117,47 @@ export default function App() {
     return () => clearInterval(interval);
   }, [fetchStatus]);
 
+  const activeTabDef = TABS.find(t => t.id === activeTab) ?? TABS[0];
+
   return (
     <div className="app">
       <Header statuses={statuses} statusError={statusError} onRefresh={fetchStatus} theme={theme} onToggleTheme={toggleTheme} />
-      <nav className="tab-nav">
-        <div className="tab-nav__inner">
-          {TABS.map(tab => (
-            <button
-              key={tab.id}
-              className={`tab-nav__tab${activeTab === tab.id ? ' tab-nav__tab--active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+
+      <nav className="nav-cards">
+        {TABS.map(tab => (
+          <button
+            key={tab.id}
+            className={`nav-card${activeTab === tab.id ? ' nav-card--active' : ''}`}
+            style={{ '--accent': tab.color }}
+            onClick={() => handleTabChange(tab.id)}
+          >
+            <span
+              className="nav-card__icon"
+              style={{ background: tab.iconBg, color: tab.color }}
             >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+              {tab.icon}
+            </span>
+            <span className="nav-card__label">{tab.label}</span>
+          </button>
+        ))}
       </nav>
+
       <main className="main-grid">
+        <div className="section-bar">
+          <div
+            className="section-bar__icon-wrap"
+            style={{ background: activeTabDef.iconBg }}
+          >
+            <span style={{ fontSize: 22, color: activeTabDef.color }}>{activeTabDef.icon}</span>
+          </div>
+          <div className="section-bar__text">
+            <h1 className="section-bar__title" style={{ color: 'var(--text-primary)' }}>
+              {activeTabDef.label}
+            </h1>
+            <p className="section-bar__desc">{activeTabDef.description}</p>
+          </div>
+        </div>
+
         {activeTab === 'data-insertion' && (
           <div className="grid-row grid-row--2col">
             <InsertGL />
@@ -110,15 +177,17 @@ export default function App() {
         )}
         {activeTab === 'live-data' && (
           <div className="grid-row grid-row--left">
-            <DataInsertedToDB />
+            <LiveDataSection />
           </div>
         )}
         {activeTab === 'data-scripts' && (
           <div className="grid-row grid-row--left">
             <InsertTimesQuery />
+            <UpdateOracle />
           </div>
         )}
       </main>
+
       <footer className="app-footer">
         <span className="app-footer__egg" onClick={openEasterEgg}>d.a.s have been here</span>
       </footer>

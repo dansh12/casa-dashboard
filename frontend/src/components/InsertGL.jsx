@@ -32,10 +32,10 @@ function DateTimePicker({ label, required, optional, value, onChange, disabled }
 
 const STATUS_LABELS = {
   pending: { text: 'Pending', cls: 'status--pending' },
-  'updating-env': { text: 'Updating environment...', cls: 'status--running' },
-  restarting: { text: 'Restarting service...', cls: 'status--running' },
-  waiting: { text: 'Waiting for startup...', cls: 'status--running' },
-  cleanup: { text: 'Cleaning up...', cls: 'status--running' },
+  'updating-env': { text: 'Updating environment…', cls: 'status--running' },
+  restarting: { text: 'Restarting service…', cls: 'status--running' },
+  waiting: { text: 'Waiting for startup…', cls: 'status--running' },
+  cleanup: { text: 'Cleaning up…', cls: 'status--running' },
   done: { text: 'Completed', cls: 'status--success' },
   error: { text: 'Failed', cls: 'status--error' },
 };
@@ -44,11 +44,12 @@ export default function InsertGL() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [running, setRunning] = useState(false);
-
   const [jobStatus, setJobStatus] = useState(null);
   const [logs, setLogs] = useState([]);
   const [error, setError] = useState(null);
   const [closeStream, setCloseStream] = useState(null);
+  const [lastRun, setLastRun] = useState(null);
+  const [lastRunStatus, setLastRunStatus] = useState(null);
 
   const handleRun = useCallback(async () => {
     const fromFormatted = dateLocalToFormatted(from);
@@ -73,6 +74,8 @@ export default function InsertGL() {
           setJobStatus(status);
           if (status === 'done' || status === 'error') {
             setRunning(false);
+            setLastRun(new Date());
+            setLastRunStatus(status);
           }
         },
         onError: () => setRunning(false),
@@ -90,7 +93,17 @@ export default function InsertGL() {
   return (
     <div className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">Insert G L</h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h2 className="panel__title">Insert GL</h2>
+          {lastRun && (
+            <span
+              className={`panel__meta-item${lastRunStatus === 'done' ? ' panel__meta-item--success' : lastRunStatus === 'error' ? ' panel__meta-item--error' : ''}`}
+            >
+              Last run: {lastRun.toLocaleTimeString()} —{' '}
+              {lastRunStatus === 'done' ? 'completed' : 'failed'}
+            </span>
+          )}
+        </div>
         <span className="panel__tag">INITIAL_INSERT</span>
       </div>
       <div className="panel__body">
@@ -118,7 +131,7 @@ export default function InsertGL() {
           <button className="btn btn--primary" onClick={handleRun} disabled={running}>
             {running ? (
               <>
-                <span className="btn__spinner" /> Running...
+                <span className="btn__spinner" /> Running…
               </>
             ) : (
               'Run'

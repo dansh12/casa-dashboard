@@ -41,9 +41,20 @@ class PortainerClient {
     // If PORTAINER_TOKEN is set, use it directly — avoid unnecessary login
     // attempts that can trigger Portainer's brute-force lockout (especially
     // with nodemon, which restarts the process on every file save).
+    this._refreshing = null; // mutex: single in-flight refresh promise
+
     this._startupRefresh = (!this._token && this._username && this._password)
       ? this._refreshToken().catch(err => console.warn('[portainer] startup token refresh failed:', err.message))
       : Promise.resolve();
+
+    // Proactively refresh every 7.5 hours (token is valid for 8 hours).
+    // This prevents all concurrent requests hitting a stale token at once.
+    if (!this._token && this._username && this._password) {
+      setInterval(
+        () => this._refreshToken().catch(err => console.warn('[portainer] scheduled token refresh failed:', err.message)),
+        7.5 * 60 * 60 * 1000
+      ).unref();
+    }
 
     // Wait for startup refresh before sending any request.
     this.client.interceptors.request.use(async config => {
@@ -70,14 +81,19 @@ class PortainerClient {
     );
   }
 
-  async _refreshToken() {
-    const res = await axios.post(`${this._baseURL}/api/auth`, {
+  _refreshToken() {
+    if (this._refreshing) return this._refreshing;
+    this._refreshing = axios.post(`${this._baseURL}/api/auth`, {
       Username: this._username,
       Password: this._password,
+    }).then(res => {
+      this._token = res.data.jwt;
+      this.client.defaults.headers.common['Authorization'] = `Bearer ${this._token}`;
+      console.log('[portainer] token refreshed successfully');
+    }).finally(() => {
+      this._refreshing = null;
     });
-    this._token = res.data.jwt;
-    this.client.defaults.headers.common['Authorization'] = `Bearer ${this._token}`;
-    console.log('[portainer] token refreshed successfully');
+    return this._refreshing;
   }
 
   async findStack(endpointId, stackName) {
@@ -90,6 +106,83 @@ class PortainerClient {
   async getStackFile(stackId) {
     const res = await this.client.get(`/api/stacks/${stackId}/file`);
     return res.data.StackFileContent;
+  }
+
+  /**
+   * Collect compose file metadata and bodies Portainer exposes, plus Swarm config objects for the stack.
+   * The public API only returns the entrypoint compose via GET /stacks/:id/file; additional compose paths
+   * from inspect appear in `composeFiles` with `content: null`. Swarm configs use label
+   * `com.docker.stack.namespace` matching the stack name; on non‑swarm endpoints the list is empty.
+   */
+  async getStackConfigFiles(stackId) {
+    const metaRes = await this.client.get(`/api/stacks/${stackId}`);
+    const s = metaRes.data;
+    const entryPoint = s.EntryPoint || 'docker-compose.yml';
+    const additionalFiles = Array.isArray(s.AdditionalFiles)
+      ? s.AdditionalFiles.filter(f => f && f !== entryPoint)
+      : [];
+
+    const entryContent = await this.getStackFile(stackId);
+    const composeFiles = [
+      { path: entryPoint, content: entryContent },
+      ...additionalFiles.map(path => ({ path, content: null })),
+    ];
+
+    let swarmConfigs = [];
+    const endpointId = s.EndpointID;
+    const stackName = s.Name;
+    if (endpointId != null && stackName) {
+      try {
+        const filters = JSON.stringify({
+          label: [`com.docker.stack.namespace=${stackName}`],
+        });
+        const { data } = await this.client.get(
+          `/api/endpoints/${endpointId}/docker/configs`,
+          { params: { filters } }
+        );
+        const list = Array.isArray(data) ? data : [];
+        for (const c of list) {
+          const name = c.Spec?.Name;
+          const raw = c.Spec?.Data;
+          let content = null;
+          if (raw) {
+            try {
+              content = Buffer.from(raw, 'base64').toString('utf8');
+            } catch {
+              content = null;
+            }
+          }
+          swarmConfigs.push({ id: c.ID, name, content });
+        }
+      } catch {
+        // Not Swarm, or configs API unavailable for this endpoint.
+      }
+    }
+
+    return {
+      stackId: s.Id,
+      name: stackName,
+      endpointId,
+      entryPoint,
+      additionalFiles,
+      composeFiles,
+      swarmConfigs,
+    };
+  }
+
+  /**
+   * Portainer stack env (the name/value list configured in the stack UI for deployment —
+   * used for `${VAR}` substitution in the compose file). This is the API `Env` field on the
+   * stack resource; it is not the same as `environment:` blocks inside the YAML (see `getStackEnv`).
+   */
+  async getStackPortainerEnv(stackId) {
+    const res = await this.client.get(`/api/stacks/${stackId}`);
+    const raw = res.data.Env ?? res.data.env;
+    if (!Array.isArray(raw)) return [];
+    return raw.map(e => ({
+      name: e.name ?? e.Name ?? '',
+      value: e.value ?? e.Value ?? '',
+    }));
   }
 
   // Extract all env vars from all services in a compose file into [{name, value}]
@@ -152,6 +245,7 @@ class PortainerClient {
     return yaml.dump(compose, { lineWidth: -1 });
   }
 
+  /** Compose `services.*.environment` merged from the stack file YAML (not Portainer stack `Env`). */
   async getStackEnv(endpointId, stackName) {
     const stack = await this.findStack(endpointId, stackName);
     const stackFileContent = await this.getStackFile(stack.Id);

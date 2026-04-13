@@ -3,26 +3,72 @@ import { getDbCount } from '../api';
 
 const POLL_INTERVAL_MS = 3 * 60 * 60 * 1000; // 3 hours
 
-function CompareItem({ label, ok, loading }) {
+const COMPARISONS_DEF = [
+  {
+    key: 'events',
+    label: 'Event Count',
+    description: 'Total events: source DB matches sink DB',
+    getValue: result => ({
+      src: result?.sourceDBCount?.cEvents,
+      sink: result?.sinkDBCount?.events,
+    }),
+  },
+  {
+    key: 'dist',
+    label: 'Distribution (dist)',
+    description: 'Event distribution value: source matches sink',
+    getValue: result => ({
+      src: result?.sourceDBCount?.eventsInfo?.dist,
+      sink: result?.sinkDBCount?.eventInfo?.dist,
+    }),
+  },
+  {
+    key: 'blo',
+    label: 'Blocks (blo)',
+    description: 'Block count: source matches sink',
+    getValue: result => ({
+      src: result?.sourceDBCount?.eventsInfo?.blo,
+      sink: result?.sinkDBCount?.eventInfo?.blo,
+    }),
+  },
+];
+
+function CompareItem({ label, description, ok, loading }) {
   let stateClass = 'db-compare-item--idle';
-  let indicator = '—';
+  let statusIcon = null;
+  let statusText = 'Awaiting check';
+
   if (loading) {
     stateClass = 'db-compare-item--loading';
-    indicator = null;
+    statusText = 'Checking…';
   } else if (ok === true) {
     stateClass = 'db-compare-item--ok';
-    indicator = '✓';
+    statusIcon = '✓';
+    statusText = 'Match';
   } else if (ok === false) {
     stateClass = 'db-compare-item--fail';
-    indicator = '✗';
+    statusIcon = '✗';
+    statusText = 'Mismatch';
   }
 
   return (
     <div className={`db-compare-item ${stateClass}`}>
-      <span className="db-compare-item__label">{label}</span>
-      <span className="db-compare-item__indicator">
-        {loading ? <span className="spinner" /> : indicator}
-      </span>
+      <div className="db-compare-item__info">
+        <span className="db-compare-item__label">{label}</span>
+        <span className="db-compare-item__desc">{description}</span>
+      </div>
+      <div className="db-compare-item__status">
+        {loading ? (
+          <span className="spinner" style={{ width: 14, height: 14 }} />
+        ) : (
+          <>
+            {statusIcon && (
+              <span className="db-compare-item__status-icon">{statusIcon}</span>
+            )}
+            <span className="db-compare-item__status-text">{statusText}</span>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -53,23 +99,11 @@ export default function DataInsertedToDB() {
     return () => clearInterval(interval);
   }, [fetch]);
 
-  const src = result?.sourceDBCount;
-  const sink = result?.sinkDBCount;
-
-  const comparisons = [
-    {
-      label: 'Same Events',
-      ok: result ? src?.cEvents === sink?.events : undefined,
-    },
-    {
-      label: 'Same dist',
-      ok: result ? src?.eventsInfo?.dist === sink?.eventInfo?.dist : undefined,
-    },
-    {
-      label: 'Same blo',
-      ok: result ? src?.eventsInfo?.blo === sink?.eventInfo?.blo : undefined,
-    },
-  ];
+  const comparisons = COMPARISONS_DEF.map(def => {
+    if (!result) return { ...def, ok: undefined };
+    const { src, sink } = def.getValue(result);
+    return { ...def, ok: src === sink };
+  });
 
   return (
     <div className="panel">
@@ -87,14 +121,27 @@ export default function DataInsertedToDB() {
         </div>
       </div>
       <div className="panel__body">
-        {error && (
-          <div className="alert alert--error">{error}</div>
+        {error ? (
+          <div className="error-details">
+            <span className="error-chip">
+              <span className="error-chip__dot" />
+              Failed to load data
+            </span>
+            <div className="error-blob">{error}</div>
+          </div>
+        ) : (
+          <div className="db-compare-list">
+            {comparisons.map(c => (
+              <CompareItem
+                key={c.key}
+                label={c.label}
+                description={c.description}
+                ok={c.ok}
+                loading={loading && !result}
+              />
+            ))}
+          </div>
         )}
-        <div className="db-compare-list">
-          {comparisons.map(c => (
-            <CompareItem key={c.label} label={c.label} ok={c.ok} loading={loading && !result} />
-          ))}
-        </div>
       </div>
     </div>
   );
