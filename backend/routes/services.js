@@ -7,12 +7,30 @@ const router = express.Router();
 let redisClient = null;
 function getRedis() {
   if (!redisClient) {
-    redisClient = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
+    const commonOpts = {
       lazyConnect: true,
       enableOfflineQueue: false,
       connectTimeout: 5000,
       maxRetriesPerRequest: 1,
-    });
+    };
+    const sentinelsEnv = process.env.REDIS_SENTINELS;
+    if (sentinelsEnv) {
+      const sentinels = sentinelsEnv.split(",").map((s) => {
+        const [host, port] = s.trim().split(":");
+        return { host, port: parseInt(port || "26379", 10) };
+      });
+      redisClient = new Redis({
+        sentinels,
+        name: process.env.REDIS_CLUSTER_NAME || "mymaster",
+        ...commonOpts,
+      });
+    } else {
+      redisClient = new Redis({
+        host: process.env.REDIS_HOST || "localhost",
+        port: parseInt(process.env.REDIS_PORT || "6379", 10),
+        ...commonOpts,
+      });
+    }
     redisClient.on("error", () => {}); // suppress unhandled-error crashes
   }
   return redisClient;

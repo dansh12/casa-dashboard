@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function OracleRedisCompare({ redisData, oracleData, loading }) {
   const ready = !loading && redisData !== null && oracleData !== null;
-  const askMatch = ready && String(redisData.ask) === String(oracleData.name);
+  const askMatch = ready && String(redisData.ask) === String(oracleData.id);
   const asnkMatch = ready && String(redisData.asnk) === String(oracleData.name);
   const isMatch = askMatch && asnkMatch;
 

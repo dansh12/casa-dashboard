@@ -28,7 +28,7 @@ export default function RedisSite({ data, loading, error, lastChecked, onRefresh
         ) : (
           <div className="redis-site-values">
             <div className="redis-site-item">
-              <span className="redis-site-item__key">A S K</span>
+              <span className="redis-site-item__key">KEY</span>
               <span className="redis-site-item__value">
                 {loading && data === null ? (
                   <span className="spinner" style={{ width: 14, height: 14 }} />
@@ -38,7 +38,7 @@ export default function RedisSite({ data, loading, error, lastChecked, onRefresh
               </span>
             </div>
             <div className="redis-site-item">
-              <span className="redis-site-item__key">A S N K</span>
+              <span className="redis-site-item__key">NAME</span>
               <span className="redis-site-item__value">
                 {loading && data === null ? (
                   <span className="spinner" style={{ width: 14, height: 14 }} />
