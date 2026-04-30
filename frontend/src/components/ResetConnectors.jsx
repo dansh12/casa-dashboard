@@ -4,9 +4,9 @@ import LogViewer from './LogViewer';
 import { runResetConnectors, createJobStream } from '../api';
 
 const STEP_DEFS = [
-  { label: 'Stop kafka-connect container' },
+  { label: 'Stop kafka-connect service (scale to 0)' },
   { label: 'Delete docker-connect Kafka topics' },
-  { label: 'Redeploy kafka-connect container' },
+  { label: 'Start kafka-connect service (scale to 1)' },
   { label: 'Wait for Kafka Connect to be ready' },
   { label: 'Restart DBZ service' },
   { label: 'Check connector status' },

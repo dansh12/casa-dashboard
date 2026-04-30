@@ -34,7 +34,7 @@ async function runResetConnectors(jobId) {
   const portainer = portainerLib.get();
 
   const kcEndpointId = process.env.KAFKA_CONNECT_PORTAINER_DASHBOARD;
-  const kcContainerName = process.env.KAFKA_CONNECT_CONTAINER_NAME;
+  const kcServiceName = process.env.KAFKA_CONNECT_SERVICE_NAME;
   const kcTopicPrefix = process.env.KAFKA_CONNECT_TOPIC_PREFIX || 'docker-connect';
 
   const bootstrapServers = process.env.KAFKA_BOOTSTRAP_SERVERS;
@@ -56,13 +56,11 @@ async function runResetConnectors(jobId) {
   };
 
   try {
-    // Step 0: Stop kafka-connect container
-    step(0, 'running', 'Stopping kafka-connect container...');
-    if (!kcEndpointId || !kcContainerName) throw new Error('Kafka Connect service not configured (KAFKA_CONNECT_PORTAINER_DASHBOARD / KAFKA_CONNECT_CONTAINER_NAME)');
-    const kcContainer = await portainer.findContainer(kcEndpointId, kcContainerName);
-    if (!kcContainer) throw new Error(`kafka-connect container "${kcContainerName}" not found`);
-    await portainer.stopContainer(kcEndpointId, kcContainer.Id);
-    step(0, 'success', 'kafka-connect container stopped');
+    // Step 0: Stop kafka-connect service (scale replicas to 0)
+    step(0, 'running', 'Stopping kafka-connect service (scaling to 0)...');
+    if (!kcEndpointId || !kcServiceName) throw new Error('Kafka Connect service not configured (KAFKA_CONNECT_PORTAINER_DASHBOARD / KAFKA_CONNECT_SERVICE_NAME)');
+    await portainer.scaleService(kcEndpointId, kcServiceName, 0);
+    step(0, 'success', 'kafka-connect service stopped (replicas: 0)');
 
     // Step 1: Delete docker-connect topics
     step(1, 'running', `Deleting Kafka topics with prefix "${kcTopicPrefix}"...`);
@@ -74,10 +72,10 @@ async function runResetConnectors(jobId) {
       `Deleted ${deletedTopics.length} topic${deletedTopics.length !== 1 ? 's' : ''}: ${deletedTopics.join(', ') || '(none found)'}`
     );
 
-    // Step 2: Restart kafka-connect container
-    step(2, 'running', 'Redeploying kafka-connect container...');
-    await portainer.restartContainer(kcEndpointId, kcContainer.Id);
-    step(2, 'success', 'kafka-connect container restart triggered');
+    // Step 2: Start kafka-connect service (scale replicas to 1)
+    step(2, 'running', 'Starting kafka-connect service (scaling to 1)...');
+    await portainer.scaleService(kcEndpointId, kcServiceName, 1);
+    step(2, 'success', 'kafka-connect service started (replicas: 1)');
 
     // Step 3: Wait for Kafka Connect REST API to be ready (up to 4 min, retry once)
     step(3, 'running', 'Waiting for Kafka Connect REST API to become ready...');
@@ -92,19 +90,12 @@ async function runResetConnectors(jobId) {
     }
 
     if (!connectReady) {
-      jobs.log(jobId, 'Kafka Connect not ready after 4 minutes — removing container and retrying...', 'warn');
-      step(2, 'running', 'Retry: removing and redeploying kafka-connect container...');
+      jobs.log(jobId, 'Kafka Connect not ready after 4 minutes — rescaling service and retrying...', 'warn');
+      step(2, 'running', 'Retry: rescaling kafka-connect service...');
 
-      const kcStackName = process.env.KAFKA_CONNECT_STACK_NAME;
-      if (!kcStackName) throw new Error('KAFKA_CONNECT_STACK_NAME not configured (required for retry)');
-
-      const retryContainer = await portainer.findContainer(kcEndpointId, kcContainerName);
-      if (retryContainer) {
-        await portainer.stopContainer(kcEndpointId, retryContainer.Id);
-        await portainer.removeContainer(kcEndpointId, retryContainer.Id);
-      }
-      await portainer.updateStackEnv(kcEndpointId, kcStackName, {});
-      step(2, 'success', 'kafka-connect container removed and stack redeployed (retry)');
+      await portainer.scaleService(kcEndpointId, kcServiceName, 0);
+      await portainer.scaleService(kcEndpointId, kcServiceName, 1);
+      step(2, 'success', 'kafka-connect service rescaled (retry)');
 
       step(3, 'running', 'Retry: waiting for Kafka Connect REST API to become ready...');
       try {

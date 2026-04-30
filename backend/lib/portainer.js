@@ -280,6 +280,42 @@ class PortainerClient {
     return res.data;
   }
 
+  // ── Docker Swarm Service helpers ──────────────────────────────────────────
+
+  async findService(endpointId, serviceName) {
+    const res = await this.client.get(
+      `/api/endpoints/${endpointId}/docker/services`
+    );
+    const svc = res.data.find(s => s.Spec?.Name === serviceName);
+    if (!svc) throw new Error(`Service "${serviceName}" not found on endpoint ${endpointId}`);
+    return svc;
+  }
+
+  async inspectService(endpointId, serviceId) {
+    const res = await this.client.get(
+      `/api/endpoints/${endpointId}/docker/services/${serviceId}`
+    );
+    return res.data;
+  }
+
+  async scaleService(endpointId, serviceName, replicas) {
+    const svc = await this.findService(endpointId, serviceName);
+    const serviceId = svc.ID;
+    const inspected = await this.inspectService(endpointId, serviceId);
+    const version = inspected.Version.Index;
+    const spec = inspected.Spec;
+
+    spec.Mode = { Replicated: { Replicas: replicas } };
+
+    await this.client.post(
+      `/api/endpoints/${endpointId}/docker/services/${serviceId}/update`,
+      spec,
+      { params: { version } }
+    );
+  }
+
+  // ── Container helpers ───────────────────────────────────────────────────
+
   async findContainer(endpointId, containerName) {
     const filters = JSON.stringify({ name: [`/${containerName}`] });
     try {

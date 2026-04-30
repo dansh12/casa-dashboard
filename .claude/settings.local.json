@@ -12,7 +12,9 @@
       "Bash(node:*)",
       "Bash(find /Users/workschool/casa/dashboard/backend -type f -name *.js)",
       "mcp__playwright__browser_snapshot",
-      "mcp__playwright__browser_evaluate"
+      "mcp__playwright__browser_evaluate",
+      "Bash(find /Users/workschool/casa/dashboard -type d -not -path */node_modules*)",
+      "WebFetch(domain:chatgpt.com)"
     ]
   }
 }
