@@ -23,6 +23,7 @@ export default function ResetConnectors() {
   const [error, setError] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [closeStream, setCloseStream] = useState(null);
+  const [maxRetries, setMaxRetries] = useState(0);
 
   const reset = () => {
     setSteps(STEP_DEFS.map(d => ({ ...d, status: 'pending', message: '' })));
@@ -37,7 +38,7 @@ export default function ResetConnectors() {
     reset();
     setRunning(true);
     try {
-      const { jobId } = await runResetConnectors();
+      const { jobId } = await runResetConnectors(maxRetries);
       const close = createJobStream('reset-connectors', jobId, {
         onInit: data => {
           if (data.steps) {
@@ -69,7 +70,7 @@ export default function ResetConnectors() {
       setError(e.message);
       setRunning(false);
     }
-  }, []);
+  }, [maxRetries]);
 
   const isDone = jobStatus === 'done' || jobStatus === 'error';
 
@@ -89,6 +90,22 @@ export default function ResetConnectors() {
                 docker-connect Kafka topics, redeploy the service, restart DBZ, and verify connector
                 status. Confirm before executing.
               </div>
+            </div>
+
+            <div className="reset-retries">
+              <label className="reset-retries__label" htmlFor="maxRetries">
+                Retries on error
+              </label>
+              <input
+                id="maxRetries"
+                type="number"
+                className="reset-retries__input"
+                min={0}
+                max={10}
+                value={maxRetries}
+                onChange={e => setMaxRetries(Math.max(0, Math.min(10, parseInt(e.target.value, 10) || 0)))}
+                disabled={running}
+              />
             </div>
 
             {!running && !confirmed && !isDone && (

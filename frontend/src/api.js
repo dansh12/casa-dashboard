@@ -50,8 +50,12 @@ export async function deleteStreamConfig(service, varName) {
   return res.json();
 }
 
-export async function runResetConnectors() {
-  const res = await fetch(`${BASE}/reset-connectors/run`, { method: 'POST' });
+export async function runResetConnectors(maxRetries = 0) {
+  const res = await fetch(`${BASE}/reset-connectors/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ maxRetries }),
+  });
   if (!res.ok) throw new Error((await res.json()).error || res.statusText);
   return res.json();
 }
